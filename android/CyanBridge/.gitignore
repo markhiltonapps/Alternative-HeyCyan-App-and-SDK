@@ -20,6 +20,9 @@ local.properties
 # Signing (do not commit secrets)
 keystore.properties
 
+# API keys — never commit
+secrets.properties
+
 # APK files
 *.apk
 

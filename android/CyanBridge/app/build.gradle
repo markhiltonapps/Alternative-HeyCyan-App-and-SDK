@@ -18,6 +18,13 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 }
 
+// Load API keys from secrets.properties (gitignored — never committed)
+def secretsPropertiesFile = rootProject.file("secrets.properties")
+def secretsProperties = new Properties()
+if (secretsPropertiesFile.exists()) {
+    secretsProperties.load(new FileInputStream(secretsPropertiesFile))
+}
+
 android {
     namespace = "com.fersaiyan.cyanbridge"
     compileSdk = 35
@@ -29,8 +36,8 @@ android {
         versionCode = 5
         versionName = "2.0.2"
 
-        // Chapter 6: optional transcription API key (do not commit secrets).
-        def openAiKey = project.findProperty("OPENAI_API_KEY") ?: ""
+        // Chapter 6: optional transcription API key (loaded from secrets.properties — do not commit).
+        def openAiKey = secretsProperties.getProperty("OPENAI_API_KEY") ?: project.findProperty("OPENAI_API_KEY") ?: ""
         buildConfigField "String", "OPENAI_API_KEY", "\"${openAiKey}\""
 
         def proCheapSku = project.findProperty("PRO_CHEAP_SKU") ?: "pro_cheap"
