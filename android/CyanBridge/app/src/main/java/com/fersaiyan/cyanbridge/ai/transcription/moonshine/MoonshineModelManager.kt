@@ -3,10 +3,9 @@ package com.fersaiyan.cyanbridge.ai.transcription.moonshine
 import ai.moonshine.voice.JNI
 import android.content.Context
 import android.util.Log
+import com.fersaiyan.cyanbridge.net.HttpFileDownloader
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.File
-import java.io.FileOutputStream
 
 /**
  * Downloads + installs Moonshine Voice models at runtime.
@@ -116,7 +115,7 @@ object MoonshineModelManager {
 
             onProgress(Progress(basePct.coerceIn(0, 99), "Downloading $component…"))
 
-            downloadToFile(client, url, out) { bytesRead, contentLen ->
+            HttpFileDownloader.downloadToFile(client, url, out) { bytesRead, contentLen ->
                 val filePct = if (contentLen > 0L) ((bytesRead * 100L) / contentLen).toInt().coerceIn(0, 100) else 0
                 val pct = (basePct + (filePct * maxSpan / 100)).coerceIn(0, 99)
                 onProgress(Progress(pct, "Downloading $component… ${filePct}%"))
@@ -134,53 +133,5 @@ object MoonshineModelManager {
         Log.i(TAG, "Installed Moonshine model ${kind.id} to ${dir.absolutePath}")
         onProgress(Progress(100, "Model installed"))
         return dir
-    }
-
-    private fun downloadToFile(
-        client: OkHttpClient,
-        url: String,
-        out: File,
-        onProgress: (bytesRead: Long, contentLength: Long) -> Unit,
-    ) {
-        val req = Request.Builder().url(url).build()
-        client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) {
-                throw IllegalStateException("Failed to download: HTTP ${resp.code} url=$url")
-            }
-            val body = resp.body ?: throw IllegalStateException("Empty response body: $url")
-            val contentLen = body.contentLength()
-
-            val parent = out.parentFile ?: throw IllegalStateException("Invalid output path: ${out.absolutePath}")
-            parent.mkdirs()
-
-            val tmp = File(parent, out.name + ".part")
-            if (tmp.exists()) tmp.delete()
-
-            FileOutputStream(tmp).use { fos ->
-                val buf = ByteArray(256 * 1024)
-                var readTotal = 0L
-                body.byteStream().use { input ->
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n <= 0) break
-                        fos.write(buf, 0, n)
-                        readTotal += n
-                        onProgress(readTotal, contentLen)
-                    }
-                }
-                fos.flush()
-
-                if (contentLen > 0L && readTotal != contentLen) {
-                    runCatching { tmp.delete() }
-                    throw IllegalStateException("Download incomplete: got=${readTotal}B expected=${contentLen}B url=$url")
-                }
-            }
-
-            if (out.exists()) out.delete()
-            if (!tmp.renameTo(out)) {
-                tmp.copyTo(out, overwrite = true)
-                runCatching { tmp.delete() }
-            }
-        }
     }
 }
