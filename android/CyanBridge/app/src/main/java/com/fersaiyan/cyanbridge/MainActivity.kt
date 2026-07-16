@@ -416,6 +416,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 startActivityForResult(intent, 300)
             }
         } catch (e: Exception) {
+            Log.w("MainActivity", "Failed to request Bluetooth enable", e)
         }
         if (!hasBluetooth(this)) {
             requestBluetoothPermission(this, BluetoothPermissionCallback())
@@ -4065,8 +4066,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     ?.mapNotNull { it.address.hostAddress }
                     ?.firstOrNull { it.count { ch -> ch == '.' } == 3 }
                 ipv4Prefix24(addr)?.let { return it }
-            } catch (_: Exception) {
-                // ignore
+            } catch (e: Exception) {
+                Log.d("DataDownload", "Failed to read P2P link properties for subnet guess: ${e.message}")
             }
         }
         return null
@@ -4102,7 +4103,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 s.connect(InetSocketAddress(ip, port), timeoutMs)
                 return true
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            Log.d("DataDownload", "Port probe $ip:$port failed on P2P socket factory: ${e.message}")
+        }
 
         // VPN fallback: bind socket to P2P local address to bypass VPN routing.
         val p2pAddr = p2pLocalAddress() ?: return false
@@ -4112,7 +4115,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 s.connect(InetSocketAddress(ip, port), timeoutMs)
                 true
             }
-        } catch (_: Exception) { false }
+        } catch (e: Exception) {
+            Log.d("DataDownload", "Port probe $ip:$port failed on VPN fallback socket: ${e.message}")
+            false
+        }
     }
 
     private fun mediaConfigOk(ip: String, timeoutMs: Int, logFailures: Boolean = false): Boolean {
@@ -4403,13 +4409,18 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 val conn = network.openConnection(url) as HttpURLConnection
                 conn.instanceFollowRedirects = true
                 return conn
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                Log.d("DataDownload", "openConnection on P2P network failed for $url, falling back to default: ${e.message}")
+            }
         }
         return try {
             val conn = url.openConnection() as HttpURLConnection
             conn.instanceFollowRedirects = true
             conn
-        } catch (_: Exception) { null }
+        } catch (e: Exception) {
+            Log.w("DataDownload", "openConnection failed for $url: ${e.message}")
+            null
+        }
     }
 
     /** Build an OkHttp client whose sockets bind to the P2P local address (VPN-proof). */
@@ -4434,7 +4445,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 .followRedirects(true)
                 .followSslRedirects(true)
                 .build()
-        } catch (_: Exception) { null }
+        } catch (e: Exception) {
+            Log.w("DataDownload", "Failed to build VPN-safe OkHttp client: ${e.message}")
+            null
+        }
     }
 
     /**
@@ -4560,8 +4574,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         try {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             cm.bindProcessToNetwork(null)
-        } catch (_: Exception) {
-            // ignore
+        } catch (e: Exception) {
+            Log.w("DataDownload", "unbindProcessFromNetwork failed: ${e.message}")
         } finally {
             boundNetwork = null
         }
@@ -4574,7 +4588,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 cm.getNetworkCapabilities(n)
                     ?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true
             }
-        } catch (_: Exception) { false }
+        } catch (e: Exception) {
+            Log.d("DataDownload", "isVpnActive check failed: ${e.message}")
+            false
+        }
     }
 
     /** Return the P2P network's first IPv4 local address (e.g. "192.168.49.1"). */
@@ -4586,7 +4603,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             lp?.linkAddresses
                 ?.mapNotNull { it.address }
                 ?.firstOrNull { it is java.net.Inet4Address }
-        } catch (_: Exception) { null }
+        } catch (e: Exception) {
+            Log.d("DataDownload", "p2pLocalAddress lookup failed: ${e.message}")
+            null
+        }
     }
 
     private fun maybeResetP2pAfterError255(source: String) {
@@ -4680,7 +4700,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         val nor = response.loadData[9].toInt()
                         //download firmware download progress soc download progress nor upgrade progress
                     } catch (e: Exception) {
-                        e.printStackTrace()
+                        Log.w("DeviceNotify", "Failed to parse OTA upgrade progress frame", e)
                     }
                 }
 
