@@ -601,10 +601,13 @@ class ProSubscriptionSettingsActivity : AppCompatActivity() {
             return
         }
 
+        val checkoutState = ProSubscriptionServerPrefs.generateCheckoutState(this)
+
         val callback = Uri.Builder()
             .scheme("fersaiyan")
             .authority("pro-sub")
             .appendPath("callback")
+            .appendQueryParameter("state", checkoutState)
             .build()
 
         val target = Uri.parse(baseUrl).buildUpon()
@@ -612,6 +615,7 @@ class ProSubscriptionSettingsActivity : AppCompatActivity() {
             .appendQueryParameter("change_plan", "1")
             .appendQueryParameter("platform", "android")
             .appendQueryParameter("package_name", packageName)
+            .appendQueryParameter("state", checkoutState)
             .appendQueryParameter("return_url", callback.toString())
             .apply {
                 val apiToken = ProSubscriptionServerPrefs.getApiToken(this@ProSubscriptionSettingsActivity)
