@@ -152,7 +152,8 @@ object AutoPairManager {
                 it.name == "setDeviceAddress" && it.parameterTypes.size == 1 && it.parameterTypes[0] == String::class.java
             }
             m?.invoke(dm, mac)
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            Log.v(TAG, "setDeviceAddress reflection unavailable: ${t.message}")
         }
 
         return mac
@@ -190,8 +191,9 @@ object AutoPairManager {
         Log.i(TAG, "Auto-pair ($reason): connectDirectly($mac)")
         try {
             mgr.reConnectMac = mac
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
             // Optional; some SDK builds may not expose this.
+            Log.v(TAG, "reConnectMac not settable on this SDK build: ${t.message}")
         }
         mgr.connectDirectly(mac)
         return true
@@ -217,7 +219,8 @@ object AutoPairManager {
         Log.i(TAG, "Auto-pair ($reason): connectDirectly($mac)")
         try {
             mgr.reConnectMac = mac
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            Log.v(TAG, "reConnectMac not settable on this SDK build: ${t.message}")
         }
         mgr.connectDirectly(mac)
         return true

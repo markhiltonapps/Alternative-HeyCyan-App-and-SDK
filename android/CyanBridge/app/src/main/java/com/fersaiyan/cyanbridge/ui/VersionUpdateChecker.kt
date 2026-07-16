@@ -3,6 +3,7 @@ package com.fersaiyan.cyanbridge.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.util.Log
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import com.fersaiyan.cyanbridge.R
@@ -14,6 +15,7 @@ import kotlinx.coroutines.withContext
 
 object VersionUpdateChecker {
 
+    private const val TAG = "VersionUpdateChecker"
     private const val KEY_LAST_CHECK_TIME = "last_version_check_time"
     private const val KEY_REMINDED_VERSION = "reminded_version"
     private const val CHECK_INTERVAL_HOURS = 6
@@ -53,7 +55,9 @@ object VersionUpdateChecker {
                 }
                 connection.disconnect()
             } catch (e: Exception) {
-                // Silently fail - version check is not critical
+                // Non-critical: background version check should never surface to the user,
+                // but log it so failures are diagnosable.
+                Log.d(TAG, "Background version check failed: ${e.message}")
             }
         }
     }
