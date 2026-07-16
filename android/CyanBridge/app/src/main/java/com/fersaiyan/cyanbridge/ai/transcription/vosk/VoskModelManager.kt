@@ -2,8 +2,8 @@ package com.fersaiyan.cyanbridge.ai.transcription.vosk
 
 import android.content.Context
 import android.util.Log
+import com.fersaiyan.cyanbridge.net.HttpFileDownloader
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
@@ -16,6 +16,8 @@ import java.util.Locale
  */
 object VoskModelManager {
     private const val TAG = "VoskModel"
+
+    private val httpClient = OkHttpClient.Builder().build()
 
     enum class ModelKind(
         val id: String,
@@ -197,7 +199,7 @@ object VoskModelManager {
         onProgress(Progress(0, "Downloading model…"))
 
         val tmpZip = File(context.cacheDir, "${kind.id}.zip")
-        downloadToFile(kind.url, tmpZip) { bytesRead, contentLen ->
+        HttpFileDownloader.downloadToFile(httpClient, kind.url, tmpZip) { bytesRead, contentLen ->
             val pct = if (contentLen > 0L) ((bytesRead * 100L) / contentLen).toInt().coerceIn(0, 99) else 0
             onProgress(Progress(pct, "Downloading… ${pct}%"))
         }
@@ -233,59 +235,6 @@ object VoskModelManager {
 
         onProgress(Progress(100, "Model installed"))
         return dir
-    }
-
-    private fun downloadToFile(
-        url: String,
-        out: File,
-        onProgress: (bytesRead: Long, contentLength: Long) -> Unit,
-    ) {
-        val client = OkHttpClient.Builder().build()
-        val req = Request.Builder().url(url).build()
-        client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) {
-                throw IllegalStateException("Failed to download model: HTTP ${resp.code}")
-            }
-            val body = resp.body ?: throw IllegalStateException("Empty response body")
-            val contentLen = body.contentLength() // may be -1 if unknown
-
-            // Download to a temp file then atomically replace.
-            val parent = out.parentFile ?: throw IllegalStateException("Invalid output path (no parent): ${out.absolutePath}")
-            val tmp = File(parent, out.name + ".part")
-            tmp.parentFile?.mkdirs()
-
-            FileOutputStream(tmp).use { fos ->
-                val buf = ByteArray(256 * 1024)
-                var readTotal = 0L
-                body.byteStream().use { input ->
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n <= 0) break
-                        fos.write(buf, 0, n)
-                        readTotal += n
-                        onProgress(readTotal, contentLen)
-                    }
-                }
-                fos.flush()
-
-                // If server provided a length, enforce it. This prevents "partial zip" installs
-                // that later fail with missing model files.
-                if (contentLen > 0L && readTotal != contentLen) {
-                    runCatching { tmp.delete() }
-                    throw IllegalStateException(
-                        "Model download incomplete: got=${readTotal}B expected=${contentLen}B"
-                    )
-                }
-            }
-
-            // Replace destination
-            if (out.exists()) out.delete()
-            if (!tmp.renameTo(out)) {
-                // Fallback copy if rename fails
-                tmp.copyTo(out, overwrite = true)
-                runCatching { tmp.delete() }
-            }
-        }
     }
 
     private fun unzipInto(
