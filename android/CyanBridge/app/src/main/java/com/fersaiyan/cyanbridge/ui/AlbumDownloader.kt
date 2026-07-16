@@ -44,12 +44,20 @@ class AlbumDownloader(private val ctx: Context) {
     }
 
     suspend fun fetchOne(baseIp: String, fname: String): File? = withContext(Dispatchers.IO) {
-        val url = "http://$baseIp/files/$fname"
+        // The filename originates from the device-served media.config over the network and is
+        // untrusted. Reject anything that could escape the download directory (path traversal).
+        val safeName = sanitizeFileName(fname)
+        if (safeName == null) {
+            Log.e("DL", "Rejected unsafe media filename: $fname")
+            return@withContext null
+        }
+
+        val url = "http://$baseIp/files/$safeName"
         Log.i("DL", "Fetching file from: $url")
         try {
             val request = Request.Builder().url(url).build()
             val dir = File(ctx.getExternalFilesDir(null), "DCIM_1").apply { mkdirs() }
-            val out = File(dir, fname)
+            val out = File(dir, safeName)
 
             ok.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) throw IOException("Unexpected code $response for $url")
@@ -64,6 +72,23 @@ class AlbumDownloader(private val ctx: Context) {
         } catch (e: Exception) { // Catching generic Exception to log more details, consider specific exceptions
             Log.e("DL", "Failed to fetch file $fname from $url", e)
             null // Return null or throw an exception
+        }
+    }
+
+    companion object {
+        /**
+         * Returns a safe base file name, or null if the input is not a plain file name.
+         * Blocks path traversal by rejecting any path separators or "." / ".." components.
+         */
+        fun sanitizeFileName(raw: String): String? {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return null
+            if (trimmed.contains('/') || trimmed.contains('\\')) return null
+            if (trimmed.contains('\u0000')) return null
+            if (trimmed == "." || trimmed == "..") return null
+            // Defense in depth: ensure the resolved name equals its own base name.
+            if (File(trimmed).name != trimmed) return null
+            return trimmed
         }
     }
 }

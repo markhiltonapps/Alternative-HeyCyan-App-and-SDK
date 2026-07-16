@@ -62,6 +62,18 @@ class WebSubscriptionCallbackActivity : AppCompatActivity() {
     private fun applyCallback(data: Uri?): CallbackResult {
         if (data == null) return CallbackResult(success = false, message = "Subscription callback missing data")
 
+        // CSRF protection: this activity is an exported, browsable deep-link handler, so any
+        // app or web page could invoke it. Only honor callbacks that carry the one-time state
+        // nonce we generated when *this* app launched web checkout. Without this, a forged
+        // deep link could grant Pro entitlement locally or overwrite the stored API token.
+        val state = data.getQueryParameter("state")?.trim()
+        if (!ProSubscriptionServerPrefs.consumeCheckoutState(this, state)) {
+            return CallbackResult(
+                success = false,
+                message = "Subscription callback could not be verified. Please start checkout from the app.",
+            )
+        }
+
         val status = data.getQueryParameter("status")?.trim()?.lowercase().orEmpty()
         val plan = normalizePlan(data.getQueryParameter("plan").orEmpty())
         val token = data.getQueryParameter("token")?.trim().orEmpty()
